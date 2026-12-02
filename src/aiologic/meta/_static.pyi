@@ -7,6 +7,7 @@ from types import MappingProxyType
 from typing import Any, Literal, TypeAlias, TypeGuard, TypeVar, overload
 
 _T = TypeVar("_T")
+_TypeT = TypeVar("_TypeT", bound=type)
 _D = TypeVar("_D")
 
 _ClassInfo: TypeAlias = type | tuple[_ClassInfo, ...]
@@ -106,9 +107,9 @@ def resolve_special(
 @overload
 def issubclass_static(
     obj: type,
-    class_or_tuple: type[_T],
+    class_or_tuple: _TypeT,
     /,
-) -> TypeGuard[type[_T]]: ...
+) -> TypeGuard[_TypeT]: ...
 @overload
 def issubclass_static(obj: type, class_or_tuple: _ClassInfo, /) -> bool: ...
 @overload
