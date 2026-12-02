@@ -29,6 +29,8 @@ if "_MISSING" not in globals():
 if "_NOTHING" not in globals():
     _NOTHING = sentinel("_NOTHING")
 
+_IS_PYPY = sys.implementation.name == "pypy"
+
 # Direct calls to C-level descriptors of standard types are generally expected
 # to be safe, since Python-level subclasses are ABI-compatible as-is, and
 # C-level subclasses typically include the object structure of the parent class
@@ -59,8 +61,30 @@ _pytype_setname_static = vars(type)["__name__"].__set__
 
 _pytype_repr_static = type.__repr__
 _pytuple_iter_static = tuple.__iter__  # subclass of `tuple` -> iter of `tuple`
-_pystr_ensurestr_static = str.__str__  # subclass of `str` -> `str`
+_pystr_tostring_static = str.__str__  # subclass of `str` -> `str`
+_pystr_ensurestr_static = "".__add__  # subclass of `str` -> `str`
 _pystr_prependdot_static = ".".__add__
+
+
+def ensurestr_static(obj: str, /) -> str:
+    # `_pystr_tostring_static()`, being a wrapper descriptor, checks the type
+    # using the MRO (a subset of positives), while `_pystr_ensurestr_static()`
+    # checks the type using the flags (the full set of positives). However, the
+    # latter always allocates a new string object on PyPy (whereas on CPython,
+    # neither ever allocates a new string if an exact string is passed), so we
+    # have to have both on PyPy to improve performance in the case of exact
+    # strings.
+    if _IS_PYPY:
+        try:
+            return _pystr_tostring_static(obj)
+        except TypeError:
+            pass
+
+    try:
+        return _pystr_ensurestr_static(obj)
+    except TypeError:
+        msg = "the first argument must be a string"
+        raise TypeError(msg) from None
 
 
 def getmro_static(owner: type, /) -> tuple[type, ...]:
@@ -120,7 +144,7 @@ def getmodulename_static(owner, /, *, ensure_str=True):
     else:
         if ensure_str:
             try:
-                return _pystr_ensurestr_static(owner_modulename)
+                return ensurestr_static(owner_modulename)
             except TypeError:  # not a string
                 pass
         else:
@@ -154,7 +178,7 @@ def getqualname_static(owner: type, /, *, ensure_str: bool = True) -> str:
         raise TypeError(msg) from None
 
     if ensure_str:
-        return _pystr_ensurestr_static(owner_qualname)
+        return ensurestr_static(owner_qualname)
 
     return owner_qualname
 
@@ -167,7 +191,7 @@ def getname_static(owner: type, /, *, ensure_str: bool = True) -> str:
         raise TypeError(msg) from None
 
     if ensure_str:
-        return _pystr_ensurestr_static(owner_name)
+        return ensurestr_static(owner_name)
 
     return owner_name
 
@@ -195,7 +219,7 @@ def setqualname_static(owner: type, value: str, /) -> None:
             msg = "the first argument must be a class"
         else:
             try:
-                _pystr_ensurestr_static(value)
+                ensurestr_static(value)
             except TypeError:
                 msg = "the second argument must be a string"
             else:
@@ -213,7 +237,7 @@ def setname_static(owner: type, value: str, /) -> None:
             msg = "the first argument must be a class"
         else:
             try:
-                _pystr_ensurestr_static(value)
+                ensurestr_static(value)
             except TypeError:
                 msg = "the second argument must be a string"
             else:
@@ -244,7 +268,7 @@ def _lookup_static_noerror(owner, name, /, instance=None, *, after=_MISSING):
         raise TypeError(msg) from None
 
     try:
-        name = _pystr_ensurestr_static(name)
+        name = ensurestr_static(name)
     except TypeError:
         msg = "the second argument must be a string"
         raise TypeError(msg) from None
@@ -503,14 +527,6 @@ def isinstance_static(obj, class_or_tuple, /):
         return True
 
     return issubclass_static(type(obj), class_or_tuple)
-
-
-def ensurestr_static(obj: str, /) -> str:
-    try:
-        return _pystr_ensurestr_static(obj)
-    except TypeError:
-        msg = "the first argument is not a string"
-        raise TypeError(msg) from None
 
 
 # ruff: ignore[module-import-not-at-top-of-file]
