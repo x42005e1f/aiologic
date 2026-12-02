@@ -67,6 +67,99 @@ _pystr_ensurestr_static = "".__add__  # subclass of `str` -> `str`
 _pystr_prependdot_static = ".".__add__
 
 
+def _issubclass_static_with_mro(cls, class_or_tuple, mro, /):
+    # A small thought experiment. There are two methods for checking for
+    # subclasses: via the MRO (see `PyType_IsSubtype()`) and via the flags (see
+    # `PyType_FastSubclass()`). When we change the MRO, we can omit bases, but
+    # we cannot add ones that have an unsuitable layout, and the flags are not
+    # updated by operations on the MRO. Therefore, the set of positives from
+    # the former is always a subset of positives from the latter.
+    #
+    # On CPython (the behavior on PyPy is slightly different, but does not
+    # change the conclusions below), descriptor objects generally check the
+    # instance's type using the MRO, while C-implemented methods check their
+    # arguments using the flags for built-in types, but there is a nuance.
+    # First, `descr.__get__()` uses `PyObject_TypeCheck()`, which also includes
+    # the exact type check (the equivalent of `cls is class_or_tuple`) and is
+    # therefore immune to the omission of the expected type from its own MRO
+    # (not so important for built-in types, since they are immutable anyway,
+    # but it affects, for example, user-defined slots in Python-level classes).
+    # Second, historically (with no clear reason), the `__call__()` method of
+    # wrapper descriptor objects uses `_PyObject_RealIsSubclass()`, which is
+    # effectively equivalent to simply `PyType_IsSubtype()` (since both
+    # arguments passed are always types by flags), and it, of course, does not
+    # include the exact check.
+    #
+    # As we do not know exactly how the user will use our function, we prefer
+    # the strictest form of checking: `PyType_IsSubtype()`-like (via the MRO
+    # without the exact check). For passive introspection, false negatives are
+    # preferable to false positives, and we already ignore pseudo-classes
+    # (arbitrary objects providing the `__bases__` attribute), virtual
+    # subclasses (the `type.__instancecheck__()` and `type.__subclasscheck__()`
+    # methods), and the `__class__` attribute, all of which are handled by the
+    # built-in `issubclass()` and `isinstance()` functions.
+
+    if type(class_or_tuple) is not tuple:  # a fast check
+        try:
+            _pytype_getmro_static(class_or_tuple)
+        except TypeError:  # not a class
+            pass
+        else:
+            return any(base is class_or_tuple for base in mro)
+
+    try:
+        it = _pytuple_iter_static(class_or_tuple)
+    except TypeError:
+        msg = "the second argument must be a class or a tuple of classes"
+        raise TypeError(msg) from None
+
+    return any(_issubclass_static_with_mro(cls, info, mro) for info in it)
+
+
+@overload
+def issubclass_static(
+    cls: type,
+    class_or_tuple: _TypeT,
+    /,
+) -> TypeGuard[_TypeT]: ...
+@overload
+def issubclass_static(cls: type, class_or_tuple: _ClassInfo, /) -> bool: ...
+def issubclass_static(cls, class_or_tuple, /):
+    try:
+        mro = _pytype_getmro_static(cls)
+    except TypeError:
+        msg = "the first argument must be a class"
+        raise TypeError(msg) from None
+
+    return _issubclass_static_with_mro(cls, class_or_tuple, mro)
+
+
+@overload
+def isinstance_static(
+    obj: object,
+    class_or_tuple: type[_T],
+    /,
+) -> TypeGuard[_T]: ...
+@overload
+def isinstance_static(obj: object, class_or_tuple: _ClassInfo, /) -> bool: ...
+def isinstance_static(obj, class_or_tuple, /):
+    cls = type(obj)
+
+    # The MRO of `type(cls)` can be changed in such a way that `cls` is no
+    # longer treated as an instance of `type` and, as a result, cannot be used
+    # with `type` descriptors and methods on CPython, but can still be present
+    # in the MRO of another `type` instance and work for the interpreter (see
+    # x42005e1f/aiologic#49 for examples; this same reference also applies to
+    # the entire module).
+    try:
+        mro = _pytype_getmro_static(cls)
+    except TypeError:
+        msg = "the first argument's type is not a class"
+        raise TypeError(msg) from None
+
+    return _issubclass_static_with_mro(cls, class_or_tuple, mro)
+
+
 def ensurestr_static(obj: str, /) -> str:
     # `_pystr_tostring_static()`, being a wrapper descriptor, checks the type
     # using the MRO (a subset of positives), while `_pystr_ensurestr_static()`
@@ -465,69 +558,6 @@ def resolve_special(
         return member
 
     return descr_get(member, instance, owner)
-
-
-@overload
-def issubclass_static(
-    obj: type,
-    class_or_tuple: _TypeT,
-    /,
-) -> TypeGuard[_TypeT]: ...
-@overload
-def issubclass_static(obj: type, class_or_tuple: _ClassInfo, /) -> bool: ...
-def issubclass_static(obj, class_or_tuple, /):
-    try:
-        mro = _pytype_getmro_static(obj)
-    except TypeError:
-        msg = "the first argument must be a class"
-        raise TypeError(msg) from None
-
-    # After the previous check, the first argument is guaranteed to be a class,
-    # so this cannot be true for a non-class as the second argument. We could,
-    # of course, place it after the check below and have it precede the `mro`
-    # lookup there, but the performance difference in the tuple case is
-    # negligible, and with the current implementation, the first argument is
-    # checked regardless of whether the second argument yields at least one
-    # class or not (unlike the standard `issubclass()`, which simply returns
-    # `False` in such a case), which seems somewhat safer for the user.
-    if obj is class_or_tuple:
-        return True
-
-    if type(class_or_tuple) is not tuple:  # a fast check
-        try:
-            _pytype_getmro_static(class_or_tuple)
-        except TypeError:  # not a class
-            pass
-        else:
-            return any(base is class_or_tuple for base in mro)
-
-    try:
-        it = _pytuple_iter_static(class_or_tuple)
-    except TypeError:
-        msg = "the second argument must be a class or a tuple of classes"
-        raise TypeError(msg) from None
-
-    return any(issubclass_static(obj, info) for info in it)
-
-
-@overload
-def isinstance_static(
-    obj: object,
-    class_or_tuple: type[_T],
-    /,
-) -> TypeGuard[_T]: ...
-@overload
-def isinstance_static(obj: object, class_or_tuple: _ClassInfo, /) -> bool: ...
-def isinstance_static(obj, class_or_tuple, /):
-    if class_or_tuple is type:
-        try:
-            _pytype_getmro_static(obj)
-        except TypeError:
-            return False
-
-        return True
-
-    return issubclass_static(type(obj), class_or_tuple)
 
 
 # ruff: ignore[module-import-not-at-top-of-file]
