@@ -339,22 +339,35 @@ def setname_static(owner: type, value: str, /) -> None:
         raise TypeError(msg) from None
 
 
-# Note, the value of `owner.__mro__` is constructed via the `type.mro()` method
-# of the metaclass, and as such can be (almost) any non-empty tuple of classes
-# with a suitable layout when the method is overridden. As a result, the
-# `owner` may not be the first entry in its own MRO, or it may appear more than
-# once (but at least once; otherwise, the `owner` would not be treated as a
-# subclass of itself and would not be created at all due to a `TypeError`
-# raised by `super()`). However, we do not (and probably cannot) handle the
-# latter correctly. In the member skipping algorithm, forward traversal (right
-# up to the first entry) may lead to descriptor re-entries (and thus infinite
-# recursion) for descriptors such as `classonly` with no wrapped member, while
-# backward traversal (right up to the last entry) ignores unique intermediate
-# members and has a worst-case complexity of O(n^2) for the entire lookup. In
-# the current implementation, the non-strict former is preferred (performance
-# in standard cases at the cost of abandoning the "safe" but questionable
-# behavior in cases of weird metaclasses).
 def _lookup_static_noerror(owner, name, /, instance=None, *, after=_MISSING):
+    # Note, the value of `owner.__mro__` is constructed via the `type.mro()`
+    # method of the metaclass, and as such can be (almost) any non-empty tuple
+    # of classes with a suitable layout when the method is overridden. As a
+    # result, the `owner` may not be the first entry in its own MRO, or it may
+    # appear more than once (or not at all). However, we do not (and probably
+    # cannot) handle the latter correctly. In the member skipping algorithm,
+    # forward traversal (right up to the first entry) may lead to descriptor
+    # re-entries (and thus infinite recursion) for descriptors such as
+    # `classonly` with no wrapped member, while backward traversal (right up to
+    # the last entry) ignores unique intermediate members and has a worst-case
+    # complexity of O(n^2) for the entire lookup. In the current version, the
+    # non-strict former is preferred (performance in standard cases at the cost
+    # of abandoning the "safe" but questionable behavior in cases of weird
+    # metaclasses).
+    #
+    # Of course, the idea of taking into account edge cases that violate
+    # "invariants" may seem strange, and the implementation might be considered
+    # over-engineered, but I am convinced that this module (at least this
+    # module) should be viable for any objects as long as ctypes and its
+    # friends do not come into play. After all, if the user can break our
+    # passive introspection by overriding `type.mro()` in the metaclass, how is
+    # that fundamentally different from simply overriding magic methods, which
+    # such introspection is designed to bypass in the first place? And as you
+    # can see, some functions in this module essentially just replicate the
+    # behavior of the interpreter's own C-level functions, which are immune to
+    # the edge cases, and are thus the ideal of truly passive introspection
+    # (which is what we are aiming for).
+
     try:
         mro = _pytype_getmro_static(owner)
     except TypeError:
@@ -385,7 +398,16 @@ def _lookup_static_noerror(owner, name, /, instance=None, *, after=_MISSING):
             raise ValueError(msg)
 
     for base in it:
-        base_vars = _pytype_getvars_static(base)
+        try:
+            base_vars = _pytype_getvars_static(base)
+        except TypeError:
+            owner_name = getname_static(owner)
+
+            msg = (
+                f"MRO of {owner_name!r} has a non-class object at"
+                f" {id(base):#x}"
+            )
+            raise ValueError(msg) from None
 
         if name in base_vars:
             try:
@@ -484,6 +506,7 @@ def lookup_static(
     if member is _NOTHING:
         if default is _MISSING:
             owner_name = getname_static(owner)
+            name = ensurestr_static(name)
 
             msg = f"type object {owner_name!r} has no member {name!r}"
             raise LookupError(msg)
@@ -541,19 +564,30 @@ def resolve_special(
     if member is _NOTHING:
         if default is _MISSING:
             owner_name = getname_static(owner)
+            name = ensurestr_static(name)
 
             msg = f"type object {owner_name!r} has no member {name!r}"
             raise LookupError(msg)
 
         return default
 
-    # The interpreter calls the `__get__()` method as-is, without any recursive
-    # resolution (that is, if you define the `__get__()` method via a
-    # non-callable descriptor, such as `property`, it will not work as you
-    # might expect), and we replicate this behavior. It is the only one of its
-    # kind; the `__set__()`, `__delete__()`, and `__set_name__()` methods are
-    # resolved as regular special methods.
-    descr_get = _lookup_static_noerror(type(member), "__get__")
+    try:
+        # The interpreter calls the `__get__()` method as-is, without any
+        # recursive resolution (that is, if you define the `__get__()` method
+        # via a non-callable descriptor, such as `property`, it will not work
+        # as you might expect), and we replicate this behavior. It is the only
+        # one of its kind; the `__set__()`, `__delete__()`, and
+        # `__set_name__()` methods are resolved as regular special methods.
+        descr_get = _lookup_static_noerror(type(member), "__get__")
+    except TypeError:
+        owner_name = getname_static(owner)
+        name = ensurestr_static(name)
+
+        msg = (
+            f"type object {owner_name!r} has member {name!r} at"
+            f" {id(member):#x}, but its type is not a class"
+        )
+        raise TypeError(msg) from None
     if descr_get is _NOTHING:
         return member
 
