@@ -175,10 +175,14 @@ def ensurestr_static(obj: str, /) -> str:
             pass
 
     try:
-        return _pystr_ensurestr_static(obj)
-    except TypeError:
+        obj = _pystr_ensurestr_static(obj)
+    except TypeError:  # not a string (CPython's quirk)
+        obj = NotImplemented
+    if obj is NotImplemented:
         msg = "the first argument must be a string"
-        raise TypeError(msg) from None
+        raise TypeError(msg)
+
+    return obj
 
 
 def getmro_static(owner: type, /) -> tuple[type, ...]:
