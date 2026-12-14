@@ -449,7 +449,7 @@ def _lookup_static_noerror(owner, name, /, instance=None, *, after=_MISSING):
 
             member_owner = member.__objclass__
             if member_owner is not base:
-                for base in it:  # ruff: ignore[redefined-loop-name]
+                for base in it:  # ruff: ignore[redefined-for-or-with-target]
                     if base is member_owner:
                         break
                 else:  # precedes `base` (recursion) or is foreign (invalid)
