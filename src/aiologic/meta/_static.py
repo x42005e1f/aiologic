@@ -120,7 +120,11 @@ def issubclass_static(
     /,
 ) -> TypeGuard[_TypeT]: ...
 @overload
-def issubclass_static(cls: type, class_or_tuple: _ClassInfo, /) -> bool: ...
+def issubclass_static(
+    cls: type,
+    class_or_tuple: _ClassInfo,
+    /,
+) -> bool: ...
 def issubclass_static(cls, class_or_tuple, /):
     try:
         mro = _pytype_getmro_static(cls)
@@ -138,7 +142,11 @@ def isinstance_static(
     /,
 ) -> TypeGuard[_T]: ...
 @overload
-def isinstance_static(obj: object, class_or_tuple: _ClassInfo, /) -> bool: ...
+def isinstance_static(
+    obj: object,
+    class_or_tuple: _ClassInfo,
+    /,
+) -> bool: ...
 def isinstance_static(obj, class_or_tuple, /):
     cls = type(obj)
 
