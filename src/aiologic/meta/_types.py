@@ -108,7 +108,7 @@ def _get_generictype_args(annotation, /, origins, prefixes, length):
 
         for i, arg in enumerate(args):
             while arg.count("[") != arg.count("]"):
-                arg = ",".join(args[i : i + 2])  # ruff: ignore[redefined-loop-name]
+                arg = ",".join(args[i : i + 2])  # ruff: ignore[redefined-for-or-with-target]
                 args[i : i + 2] = [arg]  # ruff: ignore[loop-iterator-mutation]
 
         return (

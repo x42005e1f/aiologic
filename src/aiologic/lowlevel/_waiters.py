@@ -364,7 +364,7 @@ def _get_gevent_waiter_class() -> type[GreenWaiter]:
 
                 try:
                     switch(result)
-                except BaseException:  # ruff: ignore[blind-except]
+                except BaseException:  # ruff: ignore[catch-exception-or-base-exception]
                     self.__hub.handle_error(switch, *sys.exc_info())
 
         def wake(self, /) -> None:
