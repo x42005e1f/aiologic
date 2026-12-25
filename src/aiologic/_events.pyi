@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2025 Ilya Egorov <0x42005e1f@gmail.com>
 # SPDX-License-Identifier: ISC
 
-from collections.abc import Callable, MutableSet, Iterable
+from collections.abc import Callable, Iterable, MutableSet
 from typing import Any, Final, Self, TypeVar, overload
 
 from .meta import DEFAULT, MISSING, DefaultType, MissingType, generator
@@ -116,8 +116,9 @@ class EventSet(MutableSet[_I]):
         "_waiters",
     )
 
-    def __new__(cls, /, values: Iterable[_I] | DefaultType = DEFAULT) -> Self:
-        ...
+    def __new__(
+        cls, /, values: Iterable[_I] | DefaultType = DEFAULT
+    ) -> Self: ...
     def __getnewargs__(self, /) -> tuple[set[_I], ...]: ...
     def __copy__(self, /) -> Self: ...
     def __repr__(self) -> str: ...
