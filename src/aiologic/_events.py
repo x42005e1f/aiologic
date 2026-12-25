@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import os
 
-from collections.abc import MutableSet, Iterable
+from collections.abc import Iterable, MutableSet
 from itertools import count
-from typing import TYPE_CHECKING, Any, Final, overload, TypeVar
+from typing import TYPE_CHECKING, Any, Final, TypeVar, overload
 
 from ._flags import Flag
 from .lowlevel import (
@@ -43,6 +43,7 @@ _PERFECT_FAIRNESS_ENABLED: Final[bool] = bool(
 _USE_ONCELOCK: Final[bool] = _PERFECT_FAIRNESS_ENABLED and not __GIL_ENABLED
 _USE_ONCELOCK_FORCED: Final[bool] = not __GIL_ENABLED
 _I = TypeVar("_I")
+
 
 class Event:
     __slots__ = (
@@ -676,6 +677,7 @@ class EventSet(MutableSet[_I]):
         return f"<{object_repr} at {id(self):#x} [{extra}]>"
 
     # Should __bool__ be responsible for set empty or vice versa?
+    # I'm a little confused here
     # def __bool__(self, /) -> bool:
     #     return not self._is_unset
 
