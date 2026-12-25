@@ -3,8 +3,8 @@
 # SPDX-FileCopyrightText: 2025 Ilya Egorov <0x42005e1f@gmail.com>
 # SPDX-License-Identifier: ISC
 
-from collections.abc import Callable
-from typing import Any, Final, Self, overload
+from collections.abc import Callable, MutableSet, Iterable
+from typing import Any, Final, Self, TypeVar, overload
 
 from .meta import DEFAULT, MISSING, DefaultType, MissingType, generator
 
@@ -12,6 +12,7 @@ _PERFECT_FAIRNESS_ENABLED: Final[bool]
 
 _USE_ONCELOCK: Final[bool]
 _USE_ONCELOCK_FORCED: Final[bool]
+_I = TypeVar("_I")
 
 class Event:
     __slots__ = (
@@ -105,3 +106,50 @@ class CountdownEvent:
     def value(self, /) -> int: ...
     @property
     def waiting(self, /) -> bool: ...
+
+class EventSet(MutableSet[_I]):
+    __slots__ = (
+        "__weakref__",
+        "_initial_set",
+        "_is_unset",
+        "_timer",
+        "_waiters",
+    )
+
+    def __new__(cls, /, values: Iterable[_I] | DefaultType = DEFAULT) -> Self:
+        ...
+    def __getnewargs__(self, /) -> tuple[set[_I], ...]: ...
+    def __copy__(self, /) -> Self: ...
+    def __repr__(self) -> str: ...
+    @generator
+    async def __await__(self, /, timeout: float | None = None) -> bool: ...
+    async def with_(self, /, timeout: float | None = None) -> bool: ...
+    def wait(self, /, timeout: float | None = None) -> bool: ...
+    def add(self, value: _I) -> None: ...
+    def discard(self, value: _I) -> None: ...
+    def remove(self, value: _I) -> None: ...
+    def clear(self) -> None: ...
+    @overload
+    def _get(
+        self,
+        /,
+        default: object = MISSING,
+        *,
+        default_factory: MissingType = MISSING,
+    ) -> object: ...
+    @overload
+    def _get(
+        self,
+        /,
+        default: MissingType = MISSING,
+        *,
+        default_factory: Callable[[], object],
+    ) -> object: ...
+    def _wakeup(self, /, deadline: float | None = None) -> None: ...
+    @property
+    def initial_set(self, /) -> set[_I]: ...
+    @property
+    def value(self, /) -> int: ...
+    @property
+    def waiting(self, /) -> bool: ...
+    def __hash__(self) -> int: ...
